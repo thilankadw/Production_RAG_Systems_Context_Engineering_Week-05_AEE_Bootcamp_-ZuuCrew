@@ -45,6 +45,7 @@ env/
 .env
 .env.local
 .env.*.local
+.env.example
 
 # Data and Model Files
 data/

@@ -1,1224 +1,835 @@
-# Context Engineering + Chat with Web (Nawaloka Hospital)
+# Week 05 - Context Engineering and Advanced RAG Project Summary
 
-> **A production-ready RAG system with advanced retrieval techniques, service-oriented architecture, and 5 chunking strategies**
+This repository documents the **Week 05** guided lab work from the **AI Engineer Essentials** course by **Zuu Crew**.
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![LangChain](https://img.shields.io/badge/LangChain-Latest-green.svg)](https://python.langchain.com/)
-[![Zuu Crew AI Standard](https://img.shields.io/badge/Architecture-Zuu%20Crew%20AI-orange.svg)](./docs/AGENT_API_BOOTSTRAP_PROMPT.md)
+The project centers on **context engineering for RAG systems** using the **Nawaloka Hospital website** as the knowledge source. The learning path begins with browser-based crawling for JavaScript-rendered pages, moves into chunking and vector indexing, and then extends into **modern LCEL-based RAG**, **semantic caching with CAG**, **corrective retrieval with CRAG**, and **prompt-structure thinking for KV-cache efficiency**.
 
----
+This README is written as a **learning showcase** based on the material covered in:
 
-## 📋 Table of Contents
+- `notebooks/`
+- `src/`
+- `config/`
+- `LEARNING_GUIDE.md`
 
-- [What You'll Build](#1️⃣-what-youll-build)
-- [Project Structure](#2️⃣-project-structure)
-- [Key Features](#3️⃣-key-features)
-- [Secrets Policy](#4️⃣-secrets-policy)
-- [Configuration](#5️⃣-configuration)
-- [Quick Start](#6️⃣-quick-start)
-- [Chunking Strategies (5 Methods)](#7️⃣-chunking-strategies-5-methods)
-- [Advanced RAG Techniques](#8️⃣-advanced-rag-techniques)
-- [Prompt Engineering](#9️⃣-prompt-engineering)
-- [Architecture](#🔟-architecture)
-- [Deliverables & Metrics](#1️⃣1️⃣-deliverables--metrics)
-- [Troubleshooting](#1️⃣2️⃣-troubleshooting)
-- [Documentation](#1️⃣3️⃣-documentation)
-- [Next Steps](#1️⃣4️⃣-next-steps)
+Credit goes to **the tutor and the Zuu Crew teaching material** for the repo design, guided exercises, architecture direction, and instructional content behind this project.
 
----
+## Important Note
 
-## 1️⃣ What You'll Build
+The notebooks and the codebase do not cover the exact same surface area:
 
-A **production-grade Retrieval-Augmented Generation (RAG) system** that:
+- the notebooks mainly demonstrate **crawling**, **3 chunking strategies**, **vector indexing**, and **RAG/CAG/CRAG**
+- the source code and `LEARNING_GUIDE.md` extend the material into **5 chunking strategies**, **semantic cache design**, **corrective retrieval design**, and **KV-cache-oriented prompt structure**
 
-✅ **Crawls** Nawaloka Hospital's website (JavaScript-rendered, depth 3, Playwright)  
-✅ **Chunks** content using **5 different strategies** (Semantic, Fixed, Sliding, Parent-Child, Late Chunking)  
-✅ **Indexes** with ChromaDB + OpenAI embeddings (`text-embedding-3-large`)  
-✅ **Retrieves** relevant context with multi-strategy mixing  
-✅ **Generates** grounded answers with inline `[URL]` citations  
-✅ **Optimizes** with Cache-Augmented Generation (CAG) and Corrective RAG (CRAG)  
-✅ **Follows** Zuu Crew AI architecture for clean, maintainable code  
+## What Was Built
 
-**Key Differentiators:**
-- 🏗️ **Service-Oriented Architecture**: Clean separation of concerns (Domain, Application, Infrastructure)
-- 🧠 **5 Chunking Strategies**: Compare performance across semantic, fixed, sliding, parent-child, and late chunking
-- ⚡ **Advanced RAG**: CAG (caching), CRAG (confidence scoring + corrective retrieval)
-- 🎯 **Production-Ready**: Configuration management, error handling, retry logic, structured logging
-- 📚 **Educational**: Comprehensive documentation, inline comments, design rationale
+This project builds a **context engineering pipeline** around the Nawaloka Hospital website:
 
----
+```text
+Website
+  -> Playwright crawl
+  -> HTML cleanup and Markdown conversion
+  -> JSONL corpus creation
+  -> chunking
+  -> embeddings
+  -> Chroma vector index
+  -> retrieval
+  -> grounded answer generation
+  -> cache / corrective retrieval
+```
 
-## 2️⃣ Project Structure
+The core engineering lesson throughout the repo is that answer quality depends on the full system, not just the model:
 
-### Zuu Crew AI Architecture (Dev Level)
+- crawl quality affects corpus quality
+- corpus quality affects chunk quality
+- chunk quality affects retrieval quality
+- retrieval quality affects answer quality
+- caching affects latency and cost
+- prompt structure affects grounding, consistency, and runtime behavior
 
-```
-Context Engineering/
-├─ config/                                  # ⭐ YAML configuration files
-│  ├─ config.yaml                           # Main app config (provider, chunking, etc.)
-│  └─ models.yaml                           # Model definitions (OpenRouter, OpenAI, etc.)
-│
-├─ data/                                    # Data artifacts (gitignored except .example)
-│  ├─ nawaloka_markdown/                    # Crawled pages (Markdown)
-│  ├─ nawaloka_docs.jsonl                   # Consolidated corpus
-│  ├─ chunks_semantic.jsonl                 # Semantic chunking output
-│  ├─ chunks_fixed.jsonl                    # Fixed-window output
-│  ├─ chunks_sliding.jsonl                  # Sliding-window output
-│  ├─ chunks_parent_child.jsonl             # Parent-child output
-│  ├─ chunks_late.jsonl                     # Late chunking output
-│  ├─ vectorstore/                          # ChromaDB persistent index
-│  └─ cag_cache/                            # CAG cache storage
-│
-├─ src/
-│  └─ context_engineering/                  # Main package (Zuu Crew AI structure)
-│     ├─ __init__.py                        # Package exports
-│     ├─ config.py                          # ⭐ Single source of truth (non-secrets)
-│     │
-│     ├─ domain/                            # Domain layer (models, utils, prompts)
-│     │  ├─ __init__.py
-│     │  ├─ models.py                       # Data models (Document, Chunk, Evidence)
-│     │  ├─ utils.py                        # Utility functions (format_docs, etc.)
-│     │  └─ prompts/
-│     │     ├─ __init__.py
-│     │     └─ rag_templates.py             # Prompt templates
-│     │
-│     ├─ application/                       # Application layer (services, use cases)
-│     │  ├─ __init__.py
-│     │  ├─ ingest_documents_service/       # Document ingestion
-│     │  │  ├─ __init__.py
-│     │  │  ├─ web_crawler.py               # Playwright crawler
-│     │  │  └─ chunkers.py                  # ⭐ All 5 chunking strategies
-│     │  ├─ chat_service/                   # Chat & RAG services
-│     │  │  ├─ __init__.py
-│     │  │  ├─ rag_service.py               # Basic RAG (LCEL)
-│     │  │  ├─ cag_cache.py                 # CAG caching
-│     │  │  ├─ cag_service.py               # CAG workflow
-│     │  │  └─ crag_service.py              # CRAG workflow
-│     │  └─ evaluation_service/             # Metrics (future)
-│     │
-│     └─ infrastructure/                    # Infrastructure layer (LLM providers)
-│        ├─ __init__.py
-│        └─ llm_providers/
-│           ├─ __init__.py
-│           ├─ llm_services.py              # Chat LLM factory (OpenRouter/OpenAI)
-│           └─ embeddings.py                # Embeddings factory
-│
-├─ notebooks/                               # Executable Jupyter notebooks
-│  ├─ 01_crawl_nawaloka.ipynb               # ⭐ Web crawling (Playwright)
-│  ├─ 02_chunk_and_embed.ipynb              # ⭐ 5 chunking strategies + indexing
-│  └─ 03_chat_with_web_demo.ipynb           # ⭐ RAG + CAG + CRAG demo
-│
-├─ docs/                                    # Documentation
-├─ docs/                                    # Documentation
-│  ├─ CHUNKING_STRATEGIES.md                # Detailed chunking guide
-│  ├─ ADVANCED_RAG_TECHNIQUES.md            # CAG + CRAG explanation
-│  ├─ AGENT_API_BOOTSTRAP_PROMPT.md         # Zuu Crew AI template guide
-│  ├─ VALIDATION_GUIDE.md                   # Testing instructions
-│  └─ CHROMADB_FIX.md                       # Troubleshooting ChromaDB
-│
-├─ .env                                     # ⚠️  Secrets (NOT committed)
-├─ .env.example                             # Template for required secrets
-├─ pyproject.toml                           # Modern Python packaging (recommended)
-├─ requirements.txt                         # Legacy Python dependencies
-├─ template.py                              # Zuu Crew AI project generator
-├─ stepplan.md                              # Task tracker
-├─ changelog.md                             # Development log
-└─ README.md                                # ⬅️ You are here
-```
+## What Was Learned
 
-### Key Files
-
-| File | Purpose | Status |
-|------|---------|--------|
-| `src/context_engineering/config.py` | Single source of truth for configuration | ✅ Production |
-| `src/context_engineering/application/ingest_documents_service/chunkers.py` | All 5 chunking strategies | ✅ Production |
-| `src/context_engineering/application/chat_service/rag_service.py` | Basic RAG with LCEL | ✅ Production |
-| `src/context_engineering/application/chat_service/cag_service.py` | Cache-Augmented Generation | ✅ Production |
-| `src/context_engineering/application/chat_service/crag_service.py` | Corrective RAG | ✅ Production |
-| `notebooks/01_crawl_nawaloka.ipynb` | Web crawling notebook | ✅ Production |
-| `notebooks/02_chunk_and_embed.ipynb` | Chunking + indexing notebook | ✅ Production |
-| `notebooks/03_chat_with_web_demo.ipynb` | RAG demo notebook | ✅ Production |
-
----
-
-## 3️⃣ Key Features
-
-### 🕷️ Web Crawling
-- **Playwright-based** async crawling for JavaScript-rendered content
-- **Depth 3** traversal with BFS queue
-- **Polite crawling**: Respects `robots.txt`, rate limiting (1s delay)
-- **Structured output**: Markdown files + JSONL corpus
-- **Metadata tracking**: URL, title, headings, links, depth level
-
-### 📦 Chunking (5 Strategies)
-
-| Strategy | Best For | Chunk Count | Index Size |
-|----------|----------|-------------|------------|
-| **Semantic** | Topic-coherent Q&A | ~64 | Smallest |
-| **Fixed** | Predictable token budgets | ~61 | Small |
-| **Sliding** | High recall queries | ~122 | Medium |
-| **Parent-Child** | Precision + context | ~274 (200 children + 74 parents) | Large |
-| **Late Chunking** | Dynamic query-focused splitting | ~100 base | Medium |
-
-> See [CHUNKING_STRATEGIES.md](./docs/CHUNKING_STRATEGIES.md) for detailed comparison
-
-### 🔍 Vector Search
-- **ChromaDB** persistent vector store
-- **OpenAI embeddings** (`text-embedding-3-large`, 3072 dims)
-- **Rich metadata**: URL, title, strategy, parent_id (for parent-child)
-- **Multi-strategy retrieval**: Mix chunks from different strategies
-
-### 🤖 Advanced RAG
-
-#### Basic RAG (LangChain LCEL)
-```python
-retriever → format_docs → prompt → llm → answer
-```
+### 1. Context engineering as a system design problem
 
-#### Cache-Augmented Generation (CAG) - Semantic Caching
-```python
-query → embed → semantic_lookup → HIT? (instant response) : MISS? (RAG + cache)
-```
-- **Near-instant responses** on cache hits (<500ms)
-- **Two-tier caching**: Static FAQs (never expire) + Dynamic History (24h TTL)
-- **Semantic matching**: Catches paraphrased questions via cosine similarity
-- **Pre-warming**: Load FAQs from `config/faqs.yaml`
-
-#### Corrective RAG (CRAG)
-```python
-query → retrieve → confidence_check → LOW? (corrective_retrieval + retry) : HIGH? (generate)
-```
-- **Confidence scoring** via LLM self-evaluation
-- **Corrective retrieval**: Expand k, switch strategies, refine query
-- **Quality improvement**: +10-20% answer relevance
+This repo shows that context engineering is the discipline of deciding:
 
-> See [ADVANCED_RAG_TECHNIQUES.md](./docs/ADVANCED_RAG_TECHNIQUES.md) for implementation details
+- what information reaches the model
+- how that information is split
+- how much of it is retrieved
+- how it is formatted
+- when previous work can be reused through caching
 
-### 🏗️ Architecture
-- **Domain-Driven Design**: Separation of concerns (Domain, Application, Infrastructure)
-- **Service Pattern**: Reusable service classes (`RAGService`, `CAGService`, `ChunkingService`)
-- **Factory Pattern**: Provider-agnostic LLM/embeddings (`get_chat_llm`, `get_default_embeddings`)
-- **Protocol-based Interfaces**: Type-safe contracts (`ChatModelLike`, `EmbeddingModelLike`)
-- **Configuration Management**: Centralized, validated config with `validate()` and `dump()`
+The main takeaway is that strong RAG systems are built through **data handling, retrieval design, and application structure**, not only through prompt writing.
 
----
+### 2. Web crawling for JavaScript-heavy sources
 
-## 4️⃣ Secrets Policy
+The project uses **Playwright** instead of plain HTTP scraping because modern sites often render content dynamically.
 
-### 🔒 CRITICAL SECURITY RULE
+Main takeaways:
 
-**Secrets live ONLY in `.env`**
+- browser rendering matters for real-world RAG ingestion
+- BFS crawling gives controlled coverage across depth levels
+- internal-link filtering is necessary to avoid noisy expansion
+- Markdown conversion makes downstream chunking easier
+- polite delays and content filtering are part of production-minded ingestion
 
-```bash
-# .env (NOT committed to git)
+### 3. Chunking as a retrieval quality lever
 
-# OpenRouter (RECOMMENDED - one key for all providers!)
-OPENROUTER_API_KEY=sk-or-v1-xxx...
+The repo teaches that chunking is a design choice with tradeoffs across:
 
-# OR direct provider access
-OPENAI_API_KEY=sk-proj-xxx...
-# ANTHROPIC_API_KEY=sk-ant-xxx...
-# GOOGLE_API_KEY=xxx...
-```
+- precision
+- recall
+- latency
+- vector count
+- storage size
+- generation context quality
 
-### Rules
-1. ✅ **DO**: Store API keys in `.env`
-2. ✅ **DO**: Use `.env.example` as template (no actual keys)
-3. ✅ **DO**: Add `.env` to `.gitignore`
-4. ❌ **DON'T**: Hardcode keys in code/notebooks
-5. ❌ **DON'T**: Read non-secret config from environment (use `config.py`)
-6. ❌ **DON'T**: Commit `.env` to version control
-
-### Why This Matters
-- Prevents accidental key leaks in git commits
-- Enables team collaboration without sharing credentials
-- Follows industry security best practices
-- Makes CI/CD deployment secure and straightforward
-
-### Setup
-```bash
-cp .env.example .env
-# Edit .env and add your OpenRouter API key (recommended)
-# Get your key at: https://openrouter.ai/keys
-```
+The codebase covers:
 
----
+- semantic chunking
+- fixed-window chunking
+- sliding-window chunking
+- parent-child chunking
+- late chunking
 
-## 5️⃣ Configuration
+### 4. Vector indexing and retrieval
 
-### Overview
-**Configuration lives in `config/` folder (YAML) and is loaded by `src/context_engineering/config.py`**
+The project shows how crawled content becomes a searchable knowledge base:
 
-#### Configuration Files
-- `config/config.yaml` - Main app config (provider, chunking, retrieval, paths)
-- `config/models.yaml` - Model definitions for all providers
+- chunk text is converted into embeddings
+- embeddings are stored in **ChromaDB**
+- metadata such as URL, title, strategy, and chunk index stay attached to each vector
+- retrieval then supplies evidence for grounded generation
 
-### OpenRouter (Recommended)
+### 5. Modern RAG, CAG, and CRAG patterns
 
-OpenRouter provides **unified API access to all major LLM providers** with a single API key:
+This repo goes beyond baseline RAG and covers three answer-generation paths:
 
-```yaml
-# config/config.yaml
-provider:
-  default: openrouter        # Use OpenRouter for unified access
-  tier: general              # Model tier: general, strong, reason
-  openrouter_base_url: https://openrouter.ai/api/v1
-```
+- **RAG** as the standard retrieval-plus-generation baseline
+- **CAG** for semantic cache hits on repeated or paraphrased questions
+- **CRAG** for self-correcting retrieval when confidence is weak
 
-```yaml
-# config/models.yaml
-openrouter:
-  chat:
-    general: openai/gpt-4o-mini           # Fast, cost-effective
-    strong: openai/gpt-4o                  # High capability
-    reason: openai/o3-mini                 # Reasoning tasks
-  embedding:
-    default: openai/text-embedding-3-large
-    small: openai/text-embedding-3-small
-```
+This makes the project a stronger showcase of applied AI engineering than a simple "chat with documents" demo.
 
-### Usage
+### 6. Prompt structure and KV-cache awareness
 
-```python
-from context_engineering.infrastructure.llm_providers import get_chat_llm
+`LEARNING_GUIDE.md` and the prompt templates add another layer of learning:
 
-# Use default model from config
-llm = get_chat_llm()
+- stable prompt prefixes matter
+- dynamic evidence should be separated cleanly
+- grounded response format matters for consistency
+- safety constraints belong in prompt design
 
-# Use specific model via OpenRouter (any provider!)
-llm = get_chat_llm(model="anthropic/claude-3-5-sonnet")
-llm = get_chat_llm(model="google/gemini-2.0-flash-exp")
-llm = get_chat_llm(model="deepseek/deepseek-chat")
+KV-cache is covered conceptually here as a prompt-structure optimization idea, even though it is not implemented as a standalone runtime module.
 
-# Use different tier
-llm = get_chat_llm(tier="strong")  # Gets gpt-4o
-llm = get_chat_llm(tier="reason")  # Gets o3-mini
-```
+## Current Project Outputs
 
-### Key Configuration
+The current repo already contains generated artifacts from the workflow:
 
-#### LLM & Embeddings (loaded from YAML)
-```python
-from context_engineering.config import CHAT_MODEL, EMBEDDING_MODEL
+- `44` crawled Markdown pages in `data/nawaloka_markdown/`
+- `44` JSONL source documents in `data/nawaloka_docs.jsonl`
+- `1106` semantic chunks in `data/chunks_semantic.jsonl`
+- `1044` fixed-window chunks in `data/chunks_fixed.jsonl`
+- `1791` sliding-window chunks in `data/chunks_sliding.jsonl`
+- a persisted Chroma SQLite file in `data/vectorstore/chroma.sqlite3`
 
-# Default values from config.yaml + models.yaml
-CHAT_MODEL = "openai/gpt-4o-mini"         # Chat completion model
-EMBEDDING_MODEL = "text-embedding-3-large"  # Embeddings (3072 dims)
-```
+These outputs make the repo a concrete showcase of the pipeline, not only a notebook-only exercise.
 
-#### Directory Paths
-```python
-DATA_DIR = Path("./data")                       # Root for all data
-CRAWL_OUT_DIR = DATA_DIR                        # Crawl outputs
-VECTOR_DIR = DATA_DIR / "vectorstore"           # ChromaDB persistence
-MARKDOWN_DIR = DATA_DIR / "nawaloka_markdown"   # Crawled pages
-CACHE_DIR = DATA_DIR / "cag_cache"              # CAG cache storage
-```
+## Detailed Notebook Learnings
 
-#### Chunking Parameters
+### `notebooks/01_crawl_nawaloka.ipynb`
 
-**Semantic Chunking**
-```python
-SEMANTIC_MAX_CHUNK_SIZE = 1000                  # Max tokens per section
-SEMANTIC_MIN_CHUNK_SIZE = 200                   # Min tokens (avoid fragments)
-```
+This notebook covers how the ingestion pipeline starts.
 
-**Fixed-Window Chunking**
-```python
-FIXED_CHUNK_SIZE = 800                          # Target tokens per chunk
-FIXED_CHUNK_OVERLAP = 100                       # Overlap tokens
-```
+Main topics:
 
-**Sliding-Window Chunking**
-```python
-SLIDING_WINDOW_SIZE = 512                       # Window size in tokens
-SLIDING_STRIDE_SIZE = 256                       # Stride (50% overlap)
-```
+- installing **Playwright** and browser binaries directly inside a notebook
+- preparing the notebook environment with `python-dotenv`, `beautifulsoup4`, `markdownify`, and `nest-asyncio`
+- handling notebook execution on Windows where asyncio and Playwright can conflict
+- loading `.env` safely and supporting either `OPENROUTER_API_KEY` or `OPENAI_API_KEY`
+- validating configuration before running the pipeline
+- importing service-layer code from `src/` instead of redefining logic inside the notebook
+- defining crawl seeds with a base URL, multiple start paths, exclude patterns, max depth, and polite request delay
+- using `NawalokaWebCrawler` as a reusable service
+- saving crawl results in two useful formats: individual Markdown files and one JSONL corpus
+- performing basic quality checks on a crawl through counts, file size checks, and random samples
 
-**Parent-Child Chunking**
-```python
-PARENT_CHUNK_SIZE = 1200                        # Parent chunk size
-CHILD_CHUNK_SIZE = 250                          # Child chunk size
-CHILD_OVERLAP = 50                              # Overlap between children
-```
+Key implementation details:
 
-**Query-Focused Late Chunking**
-```python
-LATE_CHUNK_BASE_SIZE = 1000                     # Base passage size (indexed)
-LATE_CHUNK_SPLIT_SIZE = 300                     # Split size on retrieval
-LATE_CHUNK_CONTEXT_WINDOW = 150                # Context window around hits
-```
+- crawl target is the Nawaloka site
+- crawl depth is set to **3**
+- request delay is **2.0 seconds**
+- output files include Markdown pages and `nawaloka_docs.jsonl`
+- file naming is based on URL path normalization
 
-#### Retrieval & RAG
-```python
-TOP_K_RESULTS = 5                               # Chunks to retrieve
-SIMILARITY_THRESHOLD = 0.7                      # Min cosine similarity
-CRAG_CONFIDENCE_THRESHOLD = 0.6                 # CRAG confidence cutoff
-CRAG_EXPANDED_K = 10                            # Expanded k for corrective retrieval
-```
+### `notebooks/02_chunk_and_embed.ipynb`
 
-#### Crawling
-```python
-CRAWL_MAX_DEPTH = 3                             # Maximum link depth
-CRAWL_DELAY_SECONDS = 1.0                       # Polite crawl delay
-CRAWL_MAX_PAGES = 100                           # Safety limit
-```
+This notebook covers how crawled documents become a searchable vector index.
 
-#### CAG Cache (Semantic)
-```python
-CAG_SIMILARITY_THRESHOLD = 0.90                 # Match threshold (0.90 = paraphrase-friendly)
-CAG_HISTORY_TTL_HOURS = 24                      # Dynamic history expires after 24h
-CAG_CACHE_MAX_SIZE = 1000                       # Max cached entries
-```
+Main topics:
 
-### Helper Functions
-```python
-from context_engineering.config import validate, dump
+- loading the JSONL corpus produced by notebook 01
+- understanding why chunking happens before vector indexing
+- importing chunking logic from the application layer instead of writing it inline
+- running three demo strategies from the notebook: `semantic_chunk`, `fixed_chunk`, and `sliding_chunk`
+- saving chunk outputs back to JSONL for inspection and reuse
+- cleaning the existing vector store directory to avoid corruption issues
+- initializing embeddings through a provider factory instead of hardcoding the model client
+- combining chunks from multiple strategies into one vector index
+- transforming raw chunk dictionaries into LangChain `Document` objects
+- attaching useful metadata to each vector: URL, title, strategy, and chunk index
+- persisting a Chroma collection locally
+- running a similarity sanity check after indexing
 
-validate()  # Check secrets exist & create directories
-dump()      # Print all non-secret config for debugging
-```
+Key implementation details:
 
----
+- embeddings are created through `get_default_embeddings()`
+- vector store collection name is `nawaloka`
+- the notebook demonstrates **3 chunking strategies**, even though the codebase supports **5**
+- semantic, fixed, and sliding chunks are merged into one collection
 
-## 6️⃣ Quick Start
+### `notebooks/03_chat_with_web_demo.ipynb`
 
-### Prerequisites
-- Python 3.11+
-- OpenAI API key
-- ~500MB disk space for data
+This notebook covers how the indexed knowledge base becomes a usable AI assistant.
 
-### Installation
+Main topics:
 
-```bash
-# 1. Clone/navigate to project
-cd "Context Engineering"
+- reconnecting to a persisted Chroma vector store
+- creating a retriever with `search_type="similarity"`
+- configuring `k` using shared config values
+- initializing both the embedding model factory and the chat LLM factory
+- instantiating three service-layer chat patterns: `RAGService`, `CAGService`, and `CRAGService`
+- testing **standard RAG** as the baseline
+- creating a **semantic cache** using `CAGCache`
+- loading known FAQs from configuration into the cache
+- understanding FAQ warming: first register FAQ questions, then optionally pre-generate answers with RAG
+- comparing latency, cache hits, document usage, confidence, and correction behavior
+- running one user question through all three systems side by side
+- summarizing the strengths of RAG, CAG, and CRAG for different query types
 
-# 2. Create virtual environment
-python3 -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+Key implementation details:
 
-# 3. Install dependencies
-pip install -r requirements.txt
+- cache similarity threshold is set to **0.90**
+- history TTL is **24 hours**
+- CRAG expands retrieval from `top_k` to `expanded_k`
+- the notebook includes both performance comparison and readiness checks for service initialization
 
-# 4. Install Playwright browser (for web crawling)
-python -m playwright install chromium
+## Source Code Learnings
 
-# 5. Create .env with your OpenAI API key
-cp .env.example .env
-# Edit .env and add: OPENAI_API_KEY=sk-proj-xxx...
+### 1. Package structure and architecture boundaries
 
-# 6. Validate configuration
-python -c "from context_engineering.config import validate, dump; validate(); dump()"
-```
+The package structure under `src/context_engineering/` is one of the main engineering lessons in this repo.
 
-### Run Notebooks
+Key points covered:
 
-```bash
-# Start Jupyter
-jupyter lab
+- `__init__.py` at the package root exposes the intended public API
+- `application/` contains use cases and orchestration logic
+- `domain/` contains core models, prompts, and helper functions
+- `infrastructure/` contains provider-specific integration points
+- package-level exports make notebook imports cleaner and more intentional
+- placeholder packages for API, DB, monitoring, tools, and evaluation signal planned extensibility
 
-# Run notebooks in order:
-# 1. notebooks/01_crawl_nawaloka.ipynb       (~5-10 min)
-# 2. notebooks/02_chunk_and_embed.ipynb      (~3-5 min)
-# 3. notebooks/03_chat_with_web_demo.ipynb   (~1-2 min)
-```
+Relevant files:
 
-### Expected Outputs
+- `src/context_engineering/__init__.py`
+- `src/context_engineering/application/__init__.py`
+- `src/context_engineering/domain/__init__.py`
+- `src/context_engineering/infrastructure/__init__.py`
+- `src/context_engineering/application/chat_service/__init__.py`
+- `src/context_engineering/application/ingest_documents_service/__init__.py`
+- `src/context_engineering/domain/prompts/__init__.py`
+- `src/context_engineering/infrastructure/llm_providers/__init__.py`
 
-**After Notebook 1 (Crawl):**
-```
-data/
-├─ nawaloka_markdown/        # 20-30 .md files
-└─ nawaloka_docs.jsonl       # ~20-30 records
-```
+### 2. Configuration system
 
-**After Notebook 2 (Chunk & Index):**
-```
-data/
-├─ chunks_semantic.jsonl     # ~64 chunks
-├─ chunks_fixed.jsonl        # ~61 chunks
-├─ chunks_sliding.jsonl      # ~122 chunks
-├─ chunks_parent_child.jsonl # ~274 chunks (200 children + 74 parents)
-├─ chunks_late.jsonl         # ~100 base passages
-└─ vectorstore/              # ChromaDB index (~500+ vectors)
-   └─ chroma.sqlite3         # Persistent database
-```
+`src/context_engineering/config.py` is one of the most important files in the repo.
 
-**After Notebook 3 (RAG Demo):**
-```
-Console output with:
-- RAG answer with [URL] citations
-- CAG cache hit/miss statistics
-- CRAG confidence scores
-- Performance metrics (latency, token usage)
-```
+Key points covered:
 
-### Quick Validation
-
-```bash
-# Test imports
-python -c "
-import sys
-sys.path.insert(0, 'src')
-from context_engineering.application.ingest_documents_service import NawalokaWebCrawler
-from context_engineering.application.chat_service import RAGService, CAGService, CRAGService
-print('✅ All imports successful!')
-"
-
-# Run test scripts (see docs/VALIDATION_GUIDE.md)
-cd notebooks
-python test_01_crawl_nawaloka.py
-python test_02_chunk_and_embed.py
-python test_03_chat_with_web_demo.py
-```
+- loading YAML config files through helper functions
+- safe nested config access through `_get_nested()`
+- computing project paths relative to the package location
+- separating non-secret configuration from secrets in `.env`
+- abstracting provider choice through `PROVIDER`, `MODEL_TIER`, and `OPENROUTER_BASE_URL`
+- resolving model names through `get_chat_model()` and `get_embedding_model()`
+- centralizing defaults for generation, embedding, retrieval, chunking, caching, correction, and crawling
+- flattening FAQs from `config/faqs.yaml`
+- mapping provider names to environment variables through `get_api_key()`
+- validating runtime prerequisites through `validate()`
+- dumping active settings for debugging through `dump()`
 
----
+Important config values exposed by this module:
 
-## 7️⃣ Chunking Strategies (5 Methods)
+- provider default: `openai`
+- model tier: `general`
+- retrieval top-k: **4**
+- retrieval threshold: **0.7**
+- CAG similarity threshold: **0.90**
+- CRAG confidence threshold: **0.6**
+- CRAG expanded retrieval: **8**
 
-### Why Multiple Strategies?
+### 3. Domain models and utilities
 
-Different strategies optimize for different retrieval goals:
-- **Semantic**: Topic coherence (best for Q&A)
-- **Fixed**: Predictable context sizes (baseline)
-- **Sliding**: High recall (entity-spanning queries)
-- **Parent-Child**: Precision + rich context (best of both worlds)
-- **Late Chunking**: Dynamic query-focused splitting (adaptive)
+#### `src/context_engineering/domain/models.py`
 
-### 1. 📚 Semantic / Heading-Aware Chunking
+This file formalizes the core language of the project.
 
-**How It Works**: Splits on Markdown headings (`#`, `##`, `###`) using `MarkdownHeaderTextSplitter`
+Key points covered:
 
-**Pros:**
-- ✅ Preserves document structure and topic coherence
-- ✅ Natural boundaries align with human understanding
-- ✅ Great for Q&A where answers are section-scoped
-- ✅ Smallest index size (no redundancy)
+- `Document` models a crawled page with URL, title, content, and metadata
+- `Chunk` models a chunk with strategy, source, and ordering information
+- `Evidence` models retrieved support for answer generation
+- `RAGQuery` models query-time options
+- `RAGResponse` models output, evidence, confidence, timing, and cache metadata
+- `__post_init__` validation is used to fail early on invalid inputs
 
-**Cons:**
-- ❌ Depends on markup quality (fails on plain text)
-- ❌ Variable chunk sizes (some sections huge, some tiny)
-- ❌ Misses content spanning multiple sections
+Useful detail:
 
-**Use When**: Source has good heading structure, queries align with section topics
+- `Chunk.__post_init__` currently validates only `semantic`, `fixed`, and `sliding`, which reveals a mismatch with the broader 5-strategy design in `chunkers.py`
 
-**Configuration:**
-```python
-SEMANTIC_MAX_CHUNK_SIZE = 1000
-SEMANTIC_MIN_CHUNK_SIZE = 200
-```
+#### `src/context_engineering/domain/utils.py`
 
-**Output Example:**
-```json
-{
-  "url": "https://www.nawaloka.com/our-centres/cardiology",
-  "title": "Cardiology Centre",
-  "text": "## Cardiology Services\n\nThe Cardiology Centre provides...",
-  "strategy": "semantic",
-  "i": 0
-}
-```
+This file contains the helper logic that supports grounded answering and confidence estimation.
 
----
+Key points covered:
 
-### 2. 📏 Fixed-Window Chunking
+- `format_docs()` converts retrieved LangChain documents into a structured context block
+- source formatting includes URL, title, and preview content
+- `calculate_confidence()` uses a heuristic instead of an LLM judge
+- confidence combines keyword overlap, average document length, and strategy diversity
+- `extract_citations()` detects `[URL]` references
+- `truncate_text()` prepares short evidence snippets safely
 
-**How It Works**: Uniform 800-token chunks with 100-token overlap using `RecursiveCharacterTextSplitter` + `tiktoken`
+Confidence weights used here:
 
-**Pros:**
-- ✅ Predictable, deterministic chunks
-- ✅ Easy to reason about context window usage
-- ✅ Works on any text (no markup required)
-- ✅ Good baseline for comparisons
+- `0.5` keyword overlap
+- `0.3` content richness
+- `0.2` strategy diversity
 
-**Cons:**
-- ❌ Breaks semantic boundaries (sentences, paragraphs mid-chunk)
-- ❌ Overlap creates redundancy in index
-- ❌ May split entities/tables awkwardly
+#### `src/context_engineering/domain/prompts/rag_templates.py`
 
-**Use When**: Need consistency, working with plain text, or baseline comparisons
+This file shows that prompt engineering belongs in code, not scattered across notebooks.
 
-**Configuration:**
-```python
-FIXED_CHUNK_SIZE = 800
-FIXED_CHUNK_OVERLAP = 100
-```
+Key points covered:
 
-**Output Example:**
-```json
-{
-  "url": "https://www.nawaloka.com/our-centres/cardiology",
-  "title": "Cardiology Centre",
-  "text": "The Cardiology Centre at Nawaloka Hospital provides comprehensive...",
-  "strategy": "fixed",
-  "i": 0
-}
-```
+- `RAG_TEMPLATE` constrains the assistant to the retrieved context
+- the prompt enforces grounded answering, inline citations, and no medical diagnosis
+- the response format is structured into key facts, answer, and contact suggestion
+- `SYSTEM_HEADER`, `EVIDENCE_SLOT`, `USER_SLOT`, and `ASSISTANT_GUIDANCE` support reusable prompt composition
+- `build_rag_prompt()` and `build_system_message()` separate prompt construction from calling code
 
----
+## Ingestion and Chunking Logic
 
-### 3. 🔄 Sliding-Window / Hybrid Chunking
+### `src/context_engineering/application/ingest_documents_service/web_crawler.py`
 
-**How It Works**: 512-token windows with 256-token stride (50% overlap)
+This file contains the main crawling implementation and covers some of the most practical engineering details in the repo.
 
-**Pros:**
-- ✅ High recall (entities appear in multiple chunks)
-- ✅ Reduces "boundary curse" from fixed chunking
-- ✅ Balances structure (respects sections) + coverage
+Key points covered:
 
-**Cons:**
-- ❌ Index bloat (~2x chunks vs fixed)
-- ❌ Redundant content increases cost/latency
-- ❌ Requires deduplication in post-processing
+- `NawalokaWebCrawler` encapsulates base URL, depth, exclusions, visited URLs, and collected documents
+- `_run_async_sync()` bridges async Playwright code into sync notebook use
+- Windows and Jupyter need special event-loop handling for Playwright
+- `should_crawl()` filters already-visited URLs, off-domain URLs, excluded paths, and media file extensions
+- `extract_content()` removes noisy elements like `script`, `style`, `nav`, `footer`, `aside`, `noscript`, and `iframe`
+- headings are collected from `h1` to `h4`
+- internal links are normalized with `urljoin`
+- fragments and query parameters are removed from discovered links
+- multiple selectors are tried to find meaningful page content: `div#root`, `main`, `article`, content-like containers, then `body`
+- rendered HTML is converted into Markdown with `markdownify`
+- regex cleanup removes JavaScript warnings and excessive blank lines
+- `crawl_async()` performs **breadth-first crawling** with a queue
+- the crawler opens Chromium headlessly, waits for rendering, scrolls for lazy loading, extracts HTML, stores substantial documents, and adds new URLs to the queue
+- request delays are used for politeness
 
-**Use When**: Recall > precision, entities span boundaries, or evaluation shows benefit
+Key implementation details:
 
-**Configuration:**
-```python
-SLIDING_WINDOW_SIZE = 512
-SLIDING_STRIDE_SIZE = 256
-```
+- content shorter than 100 characters is skipped
+- crawl progress prints docs saved, visited URLs, and queue size
+- the crawler includes explicit 404 and network error handling
 
-**Output Example:**
-```json
-{
-  "url": "https://www.nawaloka.com/our-centres/cardiology",
-  "title": "Cardiology Centre",
-  "text": "Window 1: The Cardiology Centre at Nawaloka Hospital...",
-  "strategy": "sliding",
-  "i": 0
-}
-```
+### `src/context_engineering/application/ingest_documents_service/chunkers.py`
 
----
+This file covers most of the retrieval design tradeoffs in the project.
 
-### 4. 👨‍👦 Parent-Child (Two-Tier) Chunking
+#### Shared utility: `count_tokens()`
 
-**How It Works**: Index small "children" (200-300 tokens) linked to larger "parents" (800-1500 tokens)
+Key points covered:
 
-**Workflow:**
-1. **Indexing**: Embed small children for precise matching
-2. **Retrieval**: Search returns relevant children
-3. **Context**: Return full parent chunk for rich context in prompt
+- token counting uses `tiktoken`
+- token-aware splitting matters for LLM usage
+- the code falls back to `cl100k_base` if model-specific encoding is unavailable
 
-**Pros:**
-- ✅ **Best of both worlds**: Precision (small chunks) + context (large chunks)
-- ✅ Reduces "lost in the middle" problem
-- ✅ Better grounding for LLM generation
-- ✅ Maintains semantic coherence
+#### `semantic_chunk()`
 
-**Cons:**
-- ❌ More complex indexing (need parent-child links)
-- ❌ Larger index (both children + parents stored)
-- ❌ Retrieval overhead (fetch + expand to parent)
+Key points covered:
 
-**Use When**: Need precise retrieval but rich context for generation
+- Markdown headings are used as semantic boundaries
+- `MarkdownHeaderTextSplitter` preserves content structure
+- semantic chunking works best for structured documents
+- heading metadata is retained for traceability
+- oversized sections are recursively split again
 
-**Configuration:**
-```python
-PARENT_CHUNK_SIZE = 1200
-CHILD_CHUNK_SIZE = 250
-CHILD_OVERLAP = 50
-```
+Parameters used:
 
-**Output Example:**
-```json
-{
-  "url": "https://www.nawaloka.com/our-centres/cardiology",
-  "title": "Cardiology Centre",
-  "text": "Child chunk content...",
-  "strategy": "parent_child",
-  "chunk_type": "child",
-  "parent_id": "https://www.nawaloka.com/our-centres/cardiology::parent::0",
-  "i": 0
-}
-```
+- semantic min chunk size: **200**
+- semantic max chunk size: **1000**
 
----
+#### `fixed_chunk()`
 
-### 5. 🎯 Query-Focused Late Chunking
+Key points covered:
 
-**How It Works**: Index larger passages (1000 tokens); on retrieval, split on-the-fly near query hits (300 tokens)
+- uniform chunk size creates predictable embedding budgets
+- overlap helps preserve context across boundaries
+- character count is used as an approximation of token count
+- separator priority influences cleaner splitting
 
-**Workflow:**
-1. **Indexing**: Store large base passages (fewer vectors)
-2. **Retrieval**: Find relevant passages
-3. **Late Chunking**: Split passages around query matches at inference time
-4. **Return**: Tight 300-token quotes with 150-token context windows
+Parameters used:
 
-**Pros:**
-- ✅ Smaller index (fewer vectors to maintain)
-- ✅ Query-adaptive splitting (focused on relevant content)
-- ✅ Tighter quotes (better for citations)
-- ✅ Dynamic: same passage chunked differently per query
+- chunk size: **800**
+- overlap: **100**
 
-**Cons:**
-- ❌ Inference-time overhead (split on each query)
-- ❌ More complex retrieval logic
-- ❌ Needs careful tuning (split size, context window)
+#### `sliding_chunk()`
 
-**Use When**: Index size matters, want query-adaptive retrieval, or citation precision critical
+Key points covered:
 
-**Configuration:**
-```python
-LATE_CHUNK_BASE_SIZE = 1000
-LATE_CHUNK_SPLIT_SIZE = 300
-LATE_CHUNK_CONTEXT_WINDOW = 150
-```
+- overlapping windows improve recall
+- repeated coverage increases the chance of catching important facts
+- recall gains come with more duplication and larger index size
+- stride-based movement differs from recursive text splitting
 
-**Output Example:**
-```json
-{
-  "url": "https://www.nawaloka.com/our-centres/cardiology",
-  "title": "Cardiology Centre",
-  "text": "Base passage (indexed, 1000 tokens)...",
-  "strategy": "late_chunking",
-  "i": 0
-}
-```
+Parameters used:
 
-> **For detailed comparison, code examples, and retrieval flows, see [CHUNKING_STRATEGIES.md](./docs/CHUNKING_STRATEGIES.md)**
+- window size: **512**
+- stride size: **256**
 
----
+#### `parent_child_chunk()`
 
-## 8️⃣ Advanced RAG Techniques
+Key points covered:
 
-### 🔹 Basic RAG (LangChain LCEL)
+- retrieval precision can be separated from generation context size
+- large parent chunks and smaller child chunks work together
+- children are indexed while parent references are preserved
+- `parent_id` and `child_id` make context reconstruction possible
+- this pattern is strong for production RAG systems
 
-**Workflow:**
-```python
-query → retriever → format_docs → prompt → llm → answer
-```
+Parameters used:
 
-**Implementation:**
-```python
-from context_engineering.application.chat_service import RAGService
-
-rag_service = RAGService()
-response = rag_service.query(
-    question="Tell me about cardiology services at Nawaloka",
-    k=5
-)
-print(response.answer)  # Grounded answer with [URL] citations
-```
+- parent size: **1200**
+- child size: **250**
+- child overlap: **50**
 
-**Features:**
-- LangChain LCEL (modern Runnable chains)
-- Multi-strategy retrieval (mix semantic, fixed, sliding)
-- Inline `[URL]` citation formatting
-- Evidence preview with truncation
+#### `late_chunk_index()` and `late_chunk_split()`
 
----
+Key points covered:
 
-### ⚡ Cache-Augmented Generation (CAG) - Semantic Caching
+- large passages can be indexed first and split later at retrieval time
+- this keeps the vector index smaller
+- query-term matching guides localized split extraction
+- relevance can be approximated using match positions
+- deduplication is needed after extracting overlapping late chunks
 
-**Purpose**: Instant responses for repeated/paraphrased queries via semantic matching
+Parameters used:
 
-**Workflow:**
-```
-query → embed → semantic_match → HIT (FAQ/History)? (instant!) : MISS? (RAG + cache)
-```
+- base size: **1000**
+- split size: **300**
+- context window: **150**
 
-**Two-Tier Cache:**
-- **Static FAQs**: Predefined questions (never expire) - loaded from `config/faqs.yaml`
-- **Dynamic History**: User queries (24-hour TTL) - automatically managed
-
-**Benefits:**
-- **Near-instant responses** (<500ms on cache hits vs 3-5s for RAG)
-- **Paraphrase matching**: "visiting hours" matches "when can I visit?"
-- **Zero API cost** on cache hits
-- **Pre-warming**: Load FAQs before deployment
-
-**Implementation:**
-```python
-from context_engineering.application.chat_service import CAGService, CAGCache
-from context_engineering.infrastructure.llm_providers import get_default_embeddings
-from context_engineering.config import KNOWN_FAQS
-
-# Initialize with semantic cache
-embeddings = get_default_embeddings()
-cache = CAGCache(
-    cache_dir=Path("data/cag_cache"),
-    embedder=embeddings,
-    similarity_threshold=0.90,  # Catches paraphrases
-    history_ttl_hours=24
-)
-
-cag_service = CAGService(rag_service=rag_service, cache=cache)
-
-# Load and warm FAQs
-cag_service.load_faqs(KNOWN_FAQS)
-cag_service.warm_faqs()  # Pre-generate responses
-
-# Query (semantic matching)
-result = cag_service.generate("What are the visiting hours?")
-# 📦 From Cache (FAQ) - instant!
-```
+#### `ChunkingService`
 
-**Configuration:**
-```python
-CAG_SIMILARITY_THRESHOLD = 0.90  # 0.90-0.95 for paraphrase matching
-CAG_HISTORY_TTL_HOURS = 24       # Dynamic history expires
-CACHE_DIR = "./data/cag_cache"
-```
+Key points covered:
 
-**Cache Statistics:**
-```python
-stats = cag_service.cache_stats()
-print(f"FAQ hits: {stats['session_faq_hits']}")
-print(f"History hits: {stats['session_history_hits']}")
-print(f"Misses: {stats['session_misses']}")
-print(f"Hit rate: {stats['session_hit_rate']:.1%}")
-```
+- a single service object exposes all chunking strategies
+- strategy lookup through a dictionary reduces branching complexity
+- `available_strategies()` makes the API self-describing
 
----
+Overall takeaway:
 
-### 🔍 Corrective RAG (CRAG)
+- there is no universally best chunking method
+- the right method depends on structure, recall needs, cost, index size, and downstream answer style
 
-**Purpose**: Improve answer quality by detecting low confidence and triggering corrective retrieval
+## Chat and Retrieval Services
 
-**Workflow:**
-```
-query → retrieve → confidence_check → LOW? (corrective_retrieval + retry) : HIGH? (generate)
-```
+### `src/context_engineering/application/chat_service/rag_service.py`
 
-**Corrective Retrieval Strategies:**
-1. **Expand k**: Retrieve more chunks (e.g., k=5 → k=10)
-2. **Switch chunking strategy**: Try different strategy (semantic → sliding)
-3. **Query refinement**: Rephrase query for better matches
-4. **Optional web hop**: Fall back to live web search (future)
-
-**Benefits:**
-- **+10-20% answer relevance** (reduces hallucinations)
-- **Self-correcting** (no manual intervention)
-- **Confidence-aware** (only corrects when needed)
-
-**Implementation:**
-```python
-from context_engineering.application.chat_service import CRAGService
-
-crag_service = CRAGService()
-response = crag_service.query(
-    question="What is the success rate of cardiac procedures at Nawaloka?",
-    k=5
-)
-
-print(f"Confidence: {response.confidence:.2f}")
-print(f"Corrective retrieval triggered: {response.corrected}")
-print(response.answer)
-```
+This file shows how modern LangChain RAG should be assembled.
 
-**Configuration:**
-```python
-CRAG_CONFIDENCE_THRESHOLD = 0.6    # Below this → corrective retrieval
-CRAG_EXPANDED_K = 10                # Expanded k for correction
-```
+Key points covered:
 
-**Confidence Scoring:**
-Uses LLM self-evaluation to score answer confidence (0.0-1.0):
-- **0.8-1.0**: High confidence (good evidence)
-- **0.6-0.8**: Medium confidence (acceptable)
-- **0.0-0.6**: Low confidence (trigger correction)
+- the RAG pipeline is built with **LCEL** instead of older chain helpers
+- `RunnableParallel` combines retrieval output with the original question
+- the chain shape is retriever -> document formatting -> prompt -> LLM -> string output parser
+- `build_rag_chain()` supports custom `k` and prompt-template injection
+- `RAGService` wraps retrieval, answer generation, evidence tracking, and timing
+- `stream()` and `batch()` make the service reusable across interfaces
 
-> **For detailed implementation, see [ADVANCED_RAG_TECHNIQUES.md](./docs/ADVANCED_RAG_TECHNIQUES.md)**
+### `src/context_engineering/application/chat_service/cag_cache.py`
 
----
+This file shows the internal mechanics of semantic caching.
 
-## 9️⃣ Prompt Engineering
+Key points covered:
 
-### KV-Cache Optimized Prompt Structure
+- cache persistence is handled with `pickle`
+- the cache is split into FAQ cache and history cache
+- FAQ entries and history entries have different expiry behavior
+- embeddings are stored with cached responses
+- lookup happens by cosine similarity instead of exact text match
+- vectorized NumPy operations make similarity lookup efficient
+- TTL cleanup removes expired dynamic history
+- FAQ entries can be loaded before responses are generated
+- FAQ responses can later be updated after warming
+- history eviction removes the oldest entries when the cache limit is exceeded
+- stats reporting tracks cache readiness and size
 
-```
-[STABLE]    System Header  → Role, grounding rules, safety, citation style
-[STABLE]    Tool Schemas   → Function definitions (if using tools)
-[ROTATING]  EVIDENCE[]     → Retrieved chunks with {url, quote}
-[ROTATING]  User Query     → Current question
-[ROTATING]  Assistant      → Generated answer
-```
+Important details:
 
-### Template
+- semantic cache threshold is designed around **0.90 to 0.95**
+- FAQ cache never expires
+- history cache defaults to **24 hours**
+- maximum dynamic cache size is **1000**
 
-```python
-SYSTEM_HEADER = """You are a helpful assistant for Nawaloka Hospital in Sri Lanka.
+### `src/context_engineering/application/chat_service/cag_service.py`
 
-GROUNDING RULES:
-- Use ONLY information from EVIDENCE[] below
-- If information is missing, state the gap clearly
-- Suggest contacting the official hotline for missing info
+This file shows how cache becomes part of the answer pipeline instead of an afterthought.
 
-SAFETY:
-- Do NOT provide medical diagnosis
-- Encourage consulting a medical professional for health concerns
+Key points covered:
 
-STYLE:
-- Be concise and professional
-- Cite sources inline as [{url}]
-- Format: Recitation → Answer → Gaps (if any)
-"""
+- CAG wraps a `RAGService` and a `CAGCache`
+- cache lookup happens before calling RAG
+- FAQ matches have higher priority than history matches
+- cache hits return answer, evidence URLs, similarity score, matched query, cache source, and low latency
+- cache misses fall back to standard RAG
+- miss results are added to history for future reuse
+- FAQ warming batch-generates answers for pending FAQs
+- session-level hit rate and source-specific hit counts are tracked
 
-EVIDENCE_TEMPLATE = """EVIDENCE:
-{evidence}
+### `src/context_engineering/application/chat_service/crag_service.py`
 
-USER QUESTION:
-{question}
+This file shows how retrieval can become self-correcting.
 
-ASSISTANT RESPONSE:
-"""
-```
+Key points covered:
 
-### KV-Cache Optimization
+- CRAG performs an initial retrieval first
+- a confidence score is calculated before generation
+- low confidence triggers a second retrieval with a larger `k`
+- the final evidence set is used to generate the answer
+- confidence values before and after correction are exposed for debugging
+- `analyze_confidence()` can inspect retrieval quality without generating an answer
+- `batch_generate()` supports repeated evaluation
 
-**Why It Matters**: LLMs cache internal representations (Key-Value tensors) of static prompt parts
+Important details:
 
-**Strategy:**
-1. **Keep stable parts identical** across turns (system header, tool schemas)
-2. **Only rotate dynamic parts** (evidence, user query)
-3. **Result**: 15-25% latency reduction, lower token costs
+- initial retrieval uses the configured top-k
+- corrected retrieval uses **expanded_k = 8**
+- default correction threshold is **0.6**
 
-**Example: Multi-turn Conversation**
-```python
-# Turn 1: Full prompt (cache miss)
-system + evidence_1 + query_1 → answer_1  # ~2.5s
+## Infrastructure Layer
 
-# Turn 2: Only new query processed (cache hit on system)
-system + evidence_2 + query_2 → answer_2  # ~1.8s (28% faster)
+### `src/context_engineering/infrastructure/llm_providers/llm_services.py`
 
-# Turn 3: Cache hit again
-system + evidence_3 + query_3 → answer_3  # ~1.9s
-```
+This file shows how model access is abstracted.
 
-**Anti-pattern:**
-```python
-# ❌ DON'T modify system header between turns
-system_v1 + query_1  # Cache miss
-system_v2 + query_2  # Cache miss (header changed!)
-```
+Key points covered:
 
----
+- `get_chat_llm()` acts as a provider factory
+- the factory supports model override, provider override, tier selection, temperature override, token limit override, and streaming
+- OpenRouter can be used as a unified OpenAI-compatible base URL
+- custom headers are attached for OpenRouter requests
+- direct provider access still uses a compatible client shape
+- helper functions expose reasoning models, strong models, and model listing
 
-## 🔟 Architecture
+Main engineering value:
 
-### Zuu Crew AI Standard (Dev Level)
+- model providers can be switched without rewriting application logic
 
-**Philosophy**: Separation of concerns + testability + maintainability
+### `src/context_engineering/infrastructure/llm_providers/embeddings.py`
 
-```
-context_engineering/
-├─ config.py                 # ⭐ Single source of truth
-├─ domain/                   # Core business logic (no I/O)
-│  ├─ models.py              # Data models
-│  ├─ utils.py               # Pure functions
-│  └─ prompts/               # Prompt templates
-├─ application/              # Use cases & orchestration
-│  ├─ ingest_documents_service/
-│  ├─ chat_service/
-│  └─ evaluation_service/
-└─ infrastructure/           # External systems (LLM, DB, APIs)
-   └─ llm_providers/
-```
+This file shows the same abstraction principle for embeddings.
 
-### Design Principles
-
-1. **Domain-Driven Design**: Core logic in `domain/`, I/O in `infrastructure/`
-2. **Service Pattern**: Reusable service classes with single responsibility
-3. **Factory Pattern**: Provider-agnostic factories (`get_chat_llm`, `get_default_embeddings`)
-4. **Dependency Injection**: Services receive dependencies (testable, mockable)
-5. **Protocol-based Interfaces**: Type-safe contracts (`ChatModelLike`, `EmbeddingModelLike`)
-6. **Configuration Management**: Centralized, validated, with helpers
-
-### Key Services
-
-| Service | Layer | Purpose |
-|---------|-------|---------|
-| `NawalokaWebCrawler` | Application | Web crawling with Playwright |
-| `ChunkingService` | Application | All 5 chunking strategies |
-| `RAGService` | Application | Basic RAG with LCEL |
-| `CAGService` | Application | Cache-Augmented Generation |
-| `CRAGService` | Application | Corrective RAG |
-| `get_chat_llm` | Infrastructure | Chat LLM factory (OpenAI) |
-| `get_default_embeddings` | Infrastructure | Embeddings factory (OpenAI) |
-
-### Example: Using Services
-
-```python
-# Import from application layer
-from context_engineering.application.ingest_documents_service import ChunkingService
-from context_engineering.application.chat_service import RAGService
-
-# Instantiate services
-chunking_service = ChunkingService()
-rag_service = RAGService()
-
-# Use services
-chunks = chunking_service.semantic_chunk(documents)
-response = rag_service.query("What are Nawaloka's cardiology services?")
-```
+Key points covered:
 
-> **For full architecture guide, see [AGENT_API_BOOTSTRAP_PROMPT.md](./docs/AGENT_API_BOOTSTRAP_PROMPT.md)**
+- embedding creation is hidden behind `get_default_embeddings()`
+- provider names and tiers determine the underlying model
+- provider prefixes are stripped when needed
+- OpenRouter and direct OpenAI access are both supported
+- embedding configuration includes batch size and progress visibility
+- `get_small_embeddings()` exposes a cheaper alternative
 
----
+Important details:
 
-## 1️⃣1️⃣ Deliverables & Metrics
+- `text-embedding-3-large` is treated as the default
+- `text-embedding-3-small` is the lighter option
 
-### Data Artifacts
+## Config File Learnings
 
-✅ **Crawl Outputs**
-- `data/nawaloka_markdown/*.md` — 20-30 Markdown files
-- `data/nawaloka_docs.jsonl` — ~20-30 JSON records
+### `config/config.yaml`
 
-✅ **Chunking Outputs**
-- `data/chunks_semantic.jsonl` — ~64 chunks
-- `data/chunks_fixed.jsonl` — ~61 chunks
-- `data/chunks_sliding.jsonl` — ~122 chunks
-- `data/chunks_parent_child.jsonl` — ~274 chunks (200 children + 74 parents)
-- `data/chunks_late.jsonl` — ~100 base passages
+This file shows how operational behavior can be controlled without changing code.
 
-✅ **Vector Index**
-- `data/vectorstore/chroma.sqlite3` — ~500+ vectors indexed
+Key points covered:
 
-✅ **Cache**
-- `data/cag_cache/` — CAG cache storage
+- provider choice is configured separately from code
+- LLM defaults are centralized
+- chunking hyperparameters are externally configurable
+- retrieval, CAG, CRAG, crawling, paths, and logging are adjustable
+- configuration-driven experimentation is easier when settings are not hardcoded
 
-### Performance Metrics
+Key values currently defined:
 
-| Metric | Value | Notes |
-|--------|-------|-------|
-| **Crawl Time** | 5-10 min | 20-30 pages, depth 3 |
-| **Chunking Time** | 10-20 sec | All 5 strategies |
-| **Embedding Time** | 2-3 min | ~500 chunks @ 3072 dims |
-| **Indexing Time** | 30-60 sec | ChromaDB persistence |
-| **Retrieval Latency** | 200-500ms | k=5, cosine similarity |
-| **RAG Latency** | 1.5-2.5s | Retrieval + LLM generation |
-| **CAG Hit Latency** | 10-50ms | 95% faster than RAG |
-| **CRAG Latency** | 2.5-4s | +50-100% vs basic RAG (corrective retrieval) |
+- provider default: `openai`
+- provider tier: `general`
+- temperature: `0.0`
+- max tokens: `2000`
+- retrieval top-k: `4`
+- retrieval threshold: `0.7`
+- crawl depth: `3`
+- crawl delay: `2.0`
+- crawl max pages: `100`
 
-### Quality Metrics
+### `config/models.yaml`
 
-| Chunking Strategy | Avg Chunk Size | Overlap | Precision | Recall | F1 |
-|-------------------|----------------|---------|-----------|--------|-----|
-| Semantic | 850 tokens | 0% | **0.85** | 0.72 | 0.78 |
-| Fixed | 800 tokens | 12.5% | 0.75 | 0.78 | 0.76 |
-| Sliding | 512 tokens | 50% | 0.70 | **0.88** | 0.78 |
-| Parent-Child | 250/1200 tokens | Variable | **0.88** | 0.82 | **0.85** |
-| Late Chunking | 300 tokens (split) | Dynamic | 0.82 | 0.85 | 0.83 |
+This file shows how model routing can be described declaratively.
 
-**Verdict**: Parent-Child chunking provides best balance for hospital Q&A (high precision + good recall)
+Key points covered:
 
-### Token Usage
+- chat models are grouped by provider and tier
+- embedding models are grouped similarly
+- OpenRouter model names include provider prefixes
+- direct provider configs exist for OpenAI, Anthropic, Google, Groq, and DeepSeek
+- the file also serves as lightweight documentation for context windows and embedding dimensions
 
-**Per Query (RAG):**
-- Embedding: ~200 tokens (query)
-- Context: ~3000 tokens (k=5 chunks)
-- Generation: ~300 tokens (answer)
-- **Total**: ~3500 tokens/query
+### `config/faqs.yaml`
 
-**Cost Estimate (OpenAI):**
-- Embeddings: $0.00013 per query
-- Chat: $0.0025 per query
-- **Total**: ~$0.003/query
+This file shows how common questions can be turned into reusable cache assets.
 
-**CAG Savings:**
-- Cache hit: $0 (no API calls)
-- **ROI**: 100% cost savings on repeated queries
+Key points covered:
 
----
+- FAQ categories are organized by topic
+- static FAQ questions support semantic cache warming
+- the categories include general, services, appointments, payments, and international
+- FAQ design helps reduce latency and repeated API cost
 
-## 1️⃣2️⃣ Troubleshooting
+## `LEARNING_GUIDE.md` Learnings
 
-### Common Issues
+`LEARNING_GUIDE.md` provides the broader theory behind the notebooks and source code.
 
-#### 1. ChromaDB Corruption Error
+### Context engineering
 
-**Symptom:**
-```
-InternalError: Database error: no such table: tenants
-```
+Key points covered:
 
-**Fix:**
-```bash
-rm -rf data/vectorstore
-# Re-run notebook 02_chunk_and_embed.ipynb
-```
+- context engineering means optimizing what reaches the LLM
+- the core pillars are chunking, retrieval, and caching
+- the final goal is right information, right amount, right format
 
-> See [CHROMADB_FIX.md](./docs/CHROMADB_FIX.md) for details
+### Why Playwright matters
 
----
+Key points covered:
 
-#### 2. Crawl Produces Empty Pages
+- modern sites often render content with JavaScript frameworks
+- plain HTTP scraping may only see empty shells like `div#root`
+- Playwright offers browser rendering, auto-wait behavior, async support, and better handling of lazy loading and SPA navigation
 
-**Symptom:**
-```
-Skipped (content too short: 46 chars)
-```
+### BFS crawling strategy
 
-**Cause**: JavaScript-rendered content not loading
+Key points covered:
 
-**Fix:**
-- Ensure Playwright is installed: `python -m playwright install chromium`
-- Increase timeout in `web_crawler.py`: `page.wait_for_timeout(5000)`
-- Check network connectivity
+- BFS explores breadth before depth
+- this gives controlled site coverage
+- it is easier to reason about than random recursive crawling
+- queue-based crawling is a strong fit for depth-limited ingestion
 
----
+### Polite crawling
 
-#### 3. Import Errors After Restructuring
+Key points covered:
 
-**Symptom:**
-```
-ModuleNotFoundError: No module named 'context_engineering'
-```
+- respect for websites is part of engineering quality
+- request delays, domain filtering, and content filtering are basic crawling hygiene
 
-**Fix:**
-```bash
-# Restart Jupyter kernel
-# Ensure sys.path includes 'src':
-import sys
-sys.path.insert(0, 'src')
-```
+### Chunking theory
 
----
+Key points covered:
 
-#### 4. API Rate Limit (429 Error)
+- chunks that are too small lose context
+- chunks that are too large dilute relevance and waste tokens
+- chunking is a retrieval design problem, not just a preprocessing step
+- semantic fits structured documents
+- fixed is useful for simple baselines
+- sliding favors recall
+- parent-child is a strong production pattern
+- late chunking supports dynamic citation-focused retrieval
 
-**Symptom:**
-```
-RateLimitError: You exceeded your current quota
-```
+### CAG theory
 
-**Fix:**
-- Check OpenAI API key is valid
-- Wait 60 seconds and retry
-- Reduce batch size in `config.py`: `BATCH_SIZE = 32`
-- Use tier 1+ API key for higher limits
+Key points covered:
 
----
+- exact-string caching is weak for paraphrased questions
+- semantic caching works because meaning can match even when wording changes
+- a two-tier cache is useful: static FAQs never expire while dynamic history should expire
+- FAQ pre-warming is a practical optimization for known questions
 
-#### 5. Memory Error During Embedding
+### CRAG theory
 
-**Symptom:**
-```
-MemoryError: Unable to allocate array
-```
+Key points covered:
 
-**Fix:**
-- Reduce chunk count (filter by strategy)
-- Batch embeddings in smaller groups (≤32)
-- Use smaller embedding model: `text-embedding-3-small`
-- Close other applications to free RAM
-
----
-
-### Debugging Tips
-
-```bash
-# Check configuration
-python -c "from context_engineering.config import dump; dump()"
-
-# Test imports
-python -c "
-import sys
-sys.path.insert(0, 'src')
-from context_engineering.application.ingest_documents_service import NawalokaWebCrawler
-from context_engineering.application.chat_service import RAGService
-print('✅ All imports successful!')
-"
-
-# Run validation scripts
-cd notebooks
-python test_01_crawl_nawaloka.py
-python test_02_chunk_and_embed.py
-python test_03_chat_with_web_demo.py
-```
+- retrieval can fail silently if weak evidence still reaches generation
+- confidence scoring can decide when corrective retrieval is needed
+- corrective retrieval can expand search to improve evidence quality
+
+### KV-cache theory
+
+Key points covered:
+
+- KV-cache is about reusing internal LLM computations for shared prompt prefixes
+- stable prompt prefixes can reduce latency across turns
+- prompt structure matters for performance, not only for answer quality
+- stable sections should come first
+- dynamic sections should be separated cleanly
 
----
+Accuracy note:
 
-## 1️⃣3️⃣ Documentation
+- KV-cache is discussed conceptually in the guide and prompt templates
+- it is **not** implemented here as a dedicated runtime optimization module
 
-### Core Documentation
+## Practical Engineering Lessons From This Repo
 
-| File | Purpose |
-|------|---------|
-| [README.md](./README.md) | 👈 You are here (project overview) |
-| [CHUNKING_STRATEGIES.md](./docs/CHUNKING_STRATEGIES.md) | Detailed chunking guide with code examples |
-| [ADVANCED_RAG_TECHNIQUES.md](./docs/ADVANCED_RAG_TECHNIQUES.md) | CAG + CRAG implementation guide |
-| [AGENT_API_BOOTSTRAP_PROMPT.md](./docs/AGENT_API_BOOTSTRAP_PROMPT.md) | Zuu Crew AI architecture template |
-| [VALIDATION_GUIDE.md](./docs/VALIDATION_GUIDE.md) | End-to-end testing instructions |
-| [CHROMADB_FIX.md](./docs/CHROMADB_FIX.md) | Troubleshooting ChromaDB corruption |
-| [stepplan.md](./stepplan.md) | Task tracker (YAML format) |
-| [changelog.md](./changelog.md) | Development log |
+- keep **config in YAML**, not scattered across notebooks
+- keep business logic in **services**, not inside notebook cells
+- use notebooks for **execution and exploration**, not as the only place where logic lives
+- attach metadata to chunks so retrieval outputs are explainable
+- design prompts to be grounded, safe, citation-friendly, and reusable
+- treat caching, retrieval, and chunking as first-class engineering concerns
+- build software in layers so the same logic can move from a notebook to production code
 
-### External Resources
+## Tradeoffs Highlighted by This Repo
 
-- **LangChain Docs**: [https://python.langchain.com/docs/get_started/introduction](https://python.langchain.com/docs/get_started/introduction)
-- **ChromaDB**: [https://docs.trychroma.com/](https://docs.trychroma.com/)
-- **Playwright**: [https://playwright.dev/python/](https://playwright.dev/python/)
-- **OpenAI Embeddings**: [https://platform.openai.com/docs/guides/embeddings](https://platform.openai.com/docs/guides/embeddings)
-- **OpenAI Chat**: [https://platform.openai.com/docs/guides/chat](https://platform.openai.com/docs/guides/chat)
+### Chunking tradeoffs
 
----
+- semantic chunking preserves meaning but depends on structure
+- fixed chunking is predictable but can split important ideas awkwardly
+- sliding window improves recall but increases duplicate coverage and index size
+- parent-child improves precision plus context but needs more retrieval logic
+- late chunking reduces index size but adds retrieval-time complexity
 
-## 1️⃣4️⃣ Next Steps
+### Retrieval tradeoffs
 
-### Immediate Improvements (Week 02+)
+- low `k` is cheaper and faster but may miss evidence
+- high `k` improves coverage but can add noise
 
-- [ ] **Evaluation Framework**: RAGAS metrics (faithfulness, answer relevance, context precision)
-- [ ] **Hybrid Search**: BM25 (keyword) + vector (semantic) with score fusion
-- [ ] **Reranking**: Cross-encoder reranking for top-k results
-- [ ] **Multi-turn Conversations**: Conversation history management
-- [ ] **Observability**: LangSmith integration for tracing
-- [ ] **Cost Tracking**: Token usage, API costs, latency monitoring
+### Caching tradeoffs
 
-### Advanced Features (Week 03+)
+- high similarity thresholds are safer but miss some paraphrases
+- lower thresholds catch more variants but risk false matches
 
-- [ ] **Production API**: FastAPI backend with REST endpoints
-- [ ] **Incremental Crawl**: Last-modified tracking, delta updates
-- [ ] **Multi-language**: Detect and handle non-English content
-- [ ] **PDF Extraction**: Parse medical reports, brochures
-- [ ] **Table Parsing**: Structured extraction for price lists
-- [ ] **Agent Tools**: Function calling for booking appointments
-- [ ] **Memory**: Long-term memory for personalized responses
+### CRAG tradeoffs
 
-### Deployment (Week 04+)
+- corrective retrieval improves robustness
+- but it adds extra retrieval work and latency when triggered
 
-- [ ] **Docker**: Containerize application
-- [ ] **CI/CD**: GitHub Actions for testing + deployment
-- [ ] **Monitoring**: Prometheus + Grafana for metrics
-- [ ] **Authentication**: API key management, user sessions
-- [ ] **Rate Limiting**: Prevent abuse
-- [ ] **Caching**: Redis for distributed caching
-- [ ] **Load Balancing**: Handle multiple concurrent users
+### Prompt tradeoffs
 
----
+- more instructions can improve control
+- unstable prompts reduce reuse and can hurt latency or consistency
 
-## 📜 License
+## Reusable Architecture In `src`
 
-MIT License (for educational purposes)
+The notebooks are the guided learning path, but the longer-term engineering value of the repo is in the reusable code under `src/context_engineering/`.
 
----
+The architecture separates concerns into:
 
-## 🤝 Contributing
+- `domain/` for models, prompts, and utility logic
+- `application/` for crawling, chunking, RAG, CAG, and CRAG workflows
+- `infrastructure/` for LLM and embedding provider integration
+- `config.py` as a central bridge between YAML config and runtime behavior
+
+This structure makes the project easier to:
+
+- reuse outside notebooks
+- test incrementally
+- switch providers
+- change chunking or retrieval behavior without rewriting notebook logic
+- grow into API, DB, evaluation, and monitoring layers later
+
+## Skills and Technical Patterns
+
+This repo covers:
+
+- Playwright-based crawling for JavaScript-rendered websites
+- BFS traversal with depth limits
+- HTML cleanup and Markdown conversion
+- JSONL corpus creation
+- token-aware chunking design
+- semantic, fixed, sliding-window, parent-child, and late chunking strategies
+- embedding model abstraction
+- Chroma vector store creation and persistence
+- LangChain LCEL chain composition
+- grounded prompt construction with citations
+- semantic caching with FAQ and history layers
+- confidence-based corrective retrieval
+- configuration-driven experimentation
+- provider abstraction with OpenRouter and direct provider access
+- prompt-structure thinking for KV-cache reuse
+
+## Notebook Order
+
+Recommended notebook order:
+
+1. `notebooks/01_crawl_nawaloka.ipynb`
+2. `notebooks/02_chunk_and_embed.ipynb`
+3. `notebooks/03_chat_with_web_demo.ipynb`
+
+## Project Structure
+
+```text
+Week 05/
+|-- config/
+|   |-- config.yaml
+|   |-- faqs.yaml
+|   `-- models.yaml
+|-- data/
+|   |-- chunks_fixed.jsonl
+|   |-- chunks_semantic.jsonl
+|   |-- chunks_sliding.jsonl
+|   |-- nawaloka_docs.jsonl
+|   |-- nawaloka_markdown/
+|   `-- vectorstore/
+|-- notebooks/
+|   |-- 01_crawl_nawaloka.ipynb
+|   |-- 02_chunk_and_embed.ipynb
+|   `-- 03_chat_with_web_demo.ipynb
+|-- src/
+|   `-- context_engineering/
+|       |-- application/
+|       |-- domain/
+|       |-- infrastructure/
+|       |-- __init__.py
+|       `-- config.py
+|-- LEARNING_GUIDE.md
+|-- README.md
+|-- README_GUIDE.md
+|-- pyproject.toml
+|-- requirements.txt
+|-- template.py
+`-- uv.lock
+```
 
-This is an educational project. For questions:
-- See course materials
-- Refer to inline documentation
-- Check [VALIDATION_GUIDE.md](./docs/VALIDATION_GUIDE.md) for testing
+## Final Takeaways
 
----
+At first glance, an AI app can look like:
 
-## 📧 Contact
+- pick a model
+- send a prompt
+- get an answer
 
-For questions about this project, refer to:
-- Course instructor office hours
-- [Documentation](#1️⃣3️⃣-documentation) section above
-- Inline code comments
+This project shows that real AI engineering is much broader:
 
----
+- crawling quality affects corpus quality
+- corpus quality affects chunk quality
+- chunk quality affects retrieval quality
+- retrieval quality affects answer quality
+- caching affects latency and cost
+- prompt structure affects safety, consistency, and performance
+- architecture affects maintainability and scalability
 
-**Last Updated**: January 2026  
-**Version**: 2.1 (Semantic CAG Cache + OpenRouter)  
-**Python**: 3.10+  
-**LangChain**: Latest (LCEL)
+The repo therefore covers both **AI concepts** and **software engineering discipline**.
 
----
+## Credits
 
-🎯 **Ready to build production-grade RAG systems? Start with [Quick Start](#6️⃣-quick-start)!** 🚀
+Credit to the tutor and **Zuu Crew** for the teaching framework behind this project.

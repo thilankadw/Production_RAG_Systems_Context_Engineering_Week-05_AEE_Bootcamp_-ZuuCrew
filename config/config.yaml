@@ -5,9 +5,10 @@
 # Provider Settings
 # ============================================================================
 provider:
-  # Which provider to use: "openrouter" (recommended) or "openai"
-  # OpenRouter gives you access to ALL providers with one API key
-  default: openrouter
+  # Which provider to use: "openrouter" or "openai"
+  # OpenRouter gives you access to ALL providers with one API key.
+  # Set overridden value in environment or config to switch providers.
+  default: openai
   
   # Model tier to use: "general", "strong", or "reason"
   tier: general

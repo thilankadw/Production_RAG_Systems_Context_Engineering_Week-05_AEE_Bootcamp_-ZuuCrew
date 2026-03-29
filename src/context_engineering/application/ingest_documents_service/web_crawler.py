@@ -8,10 +8,12 @@ Provides:
 - Polite crawling with depth control and rate limiting
 """
 
-from typing import List, Dict, Any, Set
+from typing import List, Dict, Any, Set, Callable
 from collections import deque
 import re
 import asyncio
+import sys
+import threading
 from urllib.parse import urljoin, urlparse
 
 from playwright.async_api import async_playwright
@@ -45,6 +47,55 @@ class NawalokaWebCrawler:
         self.exclude_patterns = exclude_patterns
         self.visited: Set[str] = set()
         self.documents: List[Dict[str, Any]] = []
+
+    def _run_async_sync(self, coroutine_factory: Callable[[], Any]) -> Any:
+        """
+        Run async code from sync contexts, including Jupyter on Windows.
+
+        Playwright needs subprocess support, which breaks if a notebook forces
+        `WindowsSelectorEventLoopPolicy`. To avoid that, Windows runs use a
+        dedicated worker thread with a Proactor event loop.
+        """
+        if sys.platform != "win32":
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                return asyncio.run(coroutine_factory())
+
+        outcome: Dict[str, Any] = {}
+
+        def runner() -> None:
+            loop = (
+                asyncio.ProactorEventLoop()
+                if sys.platform == "win32" and hasattr(asyncio, "ProactorEventLoop")
+                else asyncio.new_event_loop()
+            )
+            asyncio.set_event_loop(loop)
+
+            try:
+                outcome["result"] = loop.run_until_complete(coroutine_factory())
+            except BaseException as exc:
+                outcome["error"] = exc
+            finally:
+                try:
+                    pending = asyncio.all_tasks(loop)
+                    for task in pending:
+                        task.cancel()
+                    if pending:
+                        loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+                    loop.run_until_complete(loop.shutdown_asyncgens())
+                finally:
+                    asyncio.set_event_loop(None)
+                    loop.close()
+
+        worker = threading.Thread(target=runner, daemon=True)
+        worker.start()
+        worker.join()
+
+        if "error" in outcome:
+            raise outcome["error"]
+
+        return outcome["result"]
     
     def should_crawl(self, url: str) -> bool:
         """Check if URL should be crawled based on rules."""
@@ -232,7 +283,9 @@ class NawalokaWebCrawler:
         Returns:
             List of crawled documents
         """
-        return asyncio.run(self.crawl_async(start_urls, request_delay))
+        self.visited.clear()
+        self.documents.clear()
+        return self._run_async_sync(lambda: self.crawl_async(start_urls, request_delay))
 
 
 __all__ = ['NawalokaWebCrawler']

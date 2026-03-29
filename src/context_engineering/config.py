@@ -53,7 +53,7 @@ _MODELS = _load_yaml("models.yaml")
 # Provider Configuration
 # ========================================
 
-PROVIDER = _get_nested(_CONFIG, "provider", "default", default="openrouter")
+PROVIDER = _get_nested(_CONFIG, "provider", "default", default="openai")
 MODEL_TIER = _get_nested(_CONFIG, "provider", "tier", default="general")
 OPENROUTER_BASE_URL = _get_nested(_CONFIG, "provider", "openrouter_base_url", 
                                    default="https://openrouter.ai/api/v1")
@@ -205,7 +205,14 @@ def get_api_key(provider: Optional[str] = None) -> Optional[str]:
         "deepseek": "DEEPSEEK_API_KEY",
     }
     env_var = key_map.get(provider, f"{provider.upper()}_API_KEY")
-    return os.getenv(env_var)
+    api_key = os.getenv(env_var)
+
+    # Fallback gracefully for OpenRouter pipeline if OpenRouter key is missing
+    # but OpenAI key is provided.
+    if not api_key and provider == "openrouter":
+        api_key = os.getenv("OPENAI_API_KEY")
+
+    return api_key
 
 
 def validate() -> None:
